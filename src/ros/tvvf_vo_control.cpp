@@ -45,19 +45,22 @@ namespace tvvf_vo_c
 
   void TVVFVONode::publish_control_command(const ControlOutput &control_output)
   {
-    // 差動駆動用：desired_vx, desired_vyを変換
+    // メカナムホイール用：desired_vx, desired_vyを直接使用 
     double desired_vx = control_output.velocity_command.vx;
     double desired_vy = control_output.velocity_command.vy;
 
     auto cmd_msg = geometry_msgs::msg::Twist();
 
-    // 差動駆動ロボットでは横移動不可能なので、変換関数を使用
-    auto [linear_vel, angular_vel] = convert_to_differential_drive(
-        desired_vx, desired_vy, robot_state_->orientation);
+    // メカナムホイールは全方向移動可能なので、vx, vyを直接使用
+    cmd_msg.linear.x = desired_vx;
+    cmd_msg.linear.y = desired_vy;
 
-    cmd_msg.linear.x = linear_vel;
-    cmd_msg.linear.y = 0.0;  // 差動駆動では常に0
-    cmd_msg.angular.z = angular_vel;
+    // 目標方向への回転を計算
+    double target_angle = std::atan2(desired_vy, desired_vx);
+    double angle_diff = math_utils::normalize_angle(target_angle - robot_state_->orientation);
+
+    // 姿勢制御：目標方向へゆっくり向きを変える
+    cmd_msg.angular.z = std::clamp(1.0 * angle_diff, -1.5, 1.5);
 
     // 速度制限（convert_to_differential_drive内で既に考慮されているが、念のため）
     double max_linear_vel = this->get_parameter("max_linear_velocity").as_double();
